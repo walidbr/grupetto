@@ -5,21 +5,25 @@ import android.content.Intent
 import androidx.compose.runtime.mutableStateListOf
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.spop.poverlay.GrupettoApplication
 import com.spop.poverlay.MainActivity
+import com.spop.poverlay.profile.ProfileRepository
 import com.spop.poverlay.sensor.DeadSensorDetector
+import com.spop.poverlay.sensor.heartrate.HeartRateManager
 import com.spop.poverlay.sensor.interfaces.SensorInterface
 import com.spop.poverlay.util.smoothSensorValue
 import com.spop.poverlay.util.tickerFlow
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.time.Duration.Companion.milliseconds
 
 private const val MphToKph = 1.60934
+// Gross Mechanical Efficiency (GME) method:
+// Calories (kcal) = Work (Joules) / 4184 / 0.24
+private const val CaloriesPerJoule = 4184.0
+private const val CyclingEfficiency = 0.24
 
 class OverlaySensorViewModel(
     application: Application,
@@ -28,22 +32,18 @@ class OverlaySensorViewModel(
 ) : AndroidViewModel(application) {
 
     companion object {
-        // The sensor does not necessarily return new value this quickly
         val GraphUpdatePeriod = 200.milliseconds
-
-        // Max number of points before data starts to shift
         const val GraphMaxDataPoints = 300
-
     }
 
+    private val profileRepository: ProfileRepository =
+        (application as GrupettoApplication).profileRepository
 
-    //TODO: Move this logic to dialog view model
     private val mutableIsMinimized = MutableStateFlow(false)
     val isMinimized = mutableIsMinimized.asStateFlow()
 
     private val mutableErrorMessage = MutableStateFlow<String?>(null)
     val errorMessage = mutableErrorMessage.asStateFlow()
-
 
     fun onDismissErrorPressed() {
         mutableErrorMessage.tryEmit(null)
@@ -55,7 +55,9 @@ class OverlaySensorViewModel(
 
     fun onOverlayDoubleTap() {
         getApplication<Application>().apply {
-            val intent = Intent(this, MainActivity::class.java)
+            val intent = Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            }
             startActivity(intent)
         }
     }
@@ -69,46 +71,46 @@ class OverlaySensorViewModel(
             )
     }
 
-    private var useMph = MutableStateFlow(true)
+    val useMph = profileRepository.activeProfile.map { it.useMph }
 
     val powerValue = sensorInterface.power
         .map { "%.0f".format(it) }
     val rpmValue = sensorInterface.cadence
         .map { "%.0f".format(it) }
-
     val resistanceValue = sensorInterface.resistance
         .map { "%.0f".format(it) }
 
     val speedValue = combine(
         sensorInterface.speed, useMph
     ) { speed, isMph ->
-        val value = if (isMph) {
-            speed
-        } else {
-            speed * MphToKph
-        }
+        val value = if (isMph) speed else speed * MphToKph
         "%.1f".format(value)
     }
-    val speedLabel = useMph.map {
-        if (it) {
-            "mph"
-        } else {
-            "kph"
-        }
+
+    val speedLabel = useMph.map { if (it) "mph" else "kph" }
+
+    // Heart Rate from HeartRateManager
+    val heartRateValue = HeartRateManager.heartRate
+        .map { hr -> if (hr != null && hr > 0) hr.toString() else "-" }
+
+    // Calories accumulator based on power (Watts * seconds = Joules)
+    private var caloriesJoulesAcc = 0.0
+    private val mutableCaloriesValue = MutableStateFlow("0")
+    val caloriesValue = mutableCaloriesValue.asStateFlow()
+
+    fun resetCalories() {
+        caloriesJoulesAcc = 0.0
+        mutableCaloriesValue.value = "0"
     }
 
     fun onClickedSpeed() {
-        viewModelScope.launch {
-            useMph.emit(!useMph.value)
-        }
+        profileRepository.toggleActiveProfileUnits()
     }
 
     val powerGraph = mutableStateListOf<Float>()
 
-
     private fun setupPowerGraphData() {
         viewModelScope.launch(Dispatchers.IO) {
-            //Sensor value is read every tick and added to graph
             combine(
                 sensorInterface.power.smoothSensorValue(),
                 tickerFlow(GraphUpdatePeriod)
@@ -123,9 +125,31 @@ class OverlaySensorViewModel(
         }
     }
 
-    // Happens last to ensure initialization order is correct
     init {
         setupPowerGraphData()
+
+        // Start HeartRateManager scanning and monitoring
+        try {
+            HeartRateManager.start(application)
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+
+        // Calories integration loop (1 Hz)
+        viewModelScope.launch(Dispatchers.IO) {
+            var latestPower = 0f
+            launch {
+                sensorInterface.power.collect { latestPower = it }
+            }
+            tickerFlow(1000.milliseconds).collect {
+                if (latestPower > 0f) {
+                    caloriesJoulesAcc += latestPower * 1.0
+                    val kcal = caloriesJoulesAcc / CaloriesPerJoule / CyclingEfficiency
+                    mutableCaloriesValue.value = "%.0f".format(kcal)
+                }
+            }
+        }
+
         viewModelScope.launch(Dispatchers.IO) {
             deadSensorDetector.deadSensorDetected.collect {
                 onDeadSensor()
@@ -134,7 +158,6 @@ class OverlaySensorViewModel(
 
         viewModelScope.launch(Dispatchers.IO) {
             errorMessage.collect {
-                // Leave minimized state if we're showing an error message
                 if (it != null && mutableIsMinimized.value) {
                     mutableIsMinimized.value = false
                 }
@@ -142,4 +165,3 @@ class OverlaySensorViewModel(
         }
     }
 }
-

@@ -60,7 +60,12 @@ fun Overlay(
     val resistance by sensorViewModel.resistanceValue.collectAsStateWithLifecycle(initialValue = SensorValuePlaceholderText)
     val speed by sensorViewModel.speedValue.collectAsStateWithLifecycle(initialValue = SensorValuePlaceholderText)
     val speedLabel by sensorViewModel.speedLabel.collectAsStateWithLifecycle(initialValue = "")
+    val heartRate by sensorViewModel.heartRateValue.collectAsStateWithLifecycle(initialValue = "-")
+    val calories by sensorViewModel.caloriesValue.collectAsStateWithLifecycle(initialValue = "0")
     val timerLabel by timerViewModel.timerLabel.collectAsStateWithLifecycle(initialValue = "")
+    val distance by timerViewModel.distanceValue.collectAsStateWithLifecycle(initialValue = "0.00")
+    val distanceLabel by timerViewModel.distanceLabel.collectAsStateWithLifecycle(initialValue = "mi")
+    val timerState by timerViewModel.timerState.collectAsStateWithLifecycle(initialValue = TimerState.Stopped)
     val isTimerPaused by timerViewModel.timerPaused.collectAsStateWithLifecycle(initialValue = false)
     val errorMessage by sensorViewModel.errorMessage.collectAsStateWithLifecycle(initialValue = null)
 
@@ -134,9 +139,12 @@ fun Overlay(
             powerLabel = power,
             contentAlpha = timerAlpha,
             timerLabel = timerLabel,
+            distanceDisplay = "$distance $distanceLabel",
             cadenceLabel = rpm,
             speedLabel = speed,
             resistanceLabel = resistance,
+            heartRateLabel = heartRate,
+            caloriesLabel = calories,
             onTap = { timerViewModel.onTimerTap() },
             onLongPress = { timerViewModel.onTimerLongPress() },
             onLayout = onTimerLayout
@@ -179,7 +187,7 @@ fun Overlay(
                 OverlayLocation.Bottom -> Alignment.Bottom
             }
 
-            OverlayMainContent(
+                OverlayMainContent(
                 modifier = Modifier
                     .wrapContentWidth(unbounded = true)
                     .padding(horizontal = 9.dp)
@@ -192,8 +200,19 @@ fun Overlay(
                 resistance = resistance,
                 speed = speed,
                 speedLabel = speedLabel,
+                heartRate = heartRate,
+                calories = calories,
+                timer = timerLabel,
+                distance = distance,
+                distanceLabel = distanceLabel,
+                timerState = timerState,
                 onSpeedClicked = { sensorViewModel.onClickedSpeed() },
-                onChartClicked = { sensorViewModel.onOverlayPressed() }
+                onChartClicked = { sensorViewModel.onOverlayPressed() },
+                onStartClicked = { timerViewModel.onStartClicked() },
+                onPauseClicked = { timerViewModel.onPauseClicked() },
+                onResumeClicked = { timerViewModel.onResumeClicked() },
+                onStopClicked = { timerViewModel.onStopAndUploadClicked() },
+                onCloseClicked = { timerViewModel.onCloseOverlayClicked() }
             )
         }
     }

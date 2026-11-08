@@ -121,7 +121,8 @@ class OverlayService : LifecycleEnabledService() {
 
         val timerViewModel = OverlayTimerViewModel(
             application,
-            ConfigurationRepository(applicationContext, this)
+            ConfigurationRepository(applicationContext, this),
+            sensorInterface
         )
         val dialogViewModel = OverlayDialogViewModel(screenSize, sensorViewModel.isMinimized)
 

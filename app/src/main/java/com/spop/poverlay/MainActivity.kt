@@ -2,7 +2,6 @@ package com.spop.poverlay
 
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -21,12 +20,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.text.HtmlCompat
 import androidx.lifecycle.lifecycleScope
 import com.spop.poverlay.releases.ReleaseChecker
+import com.spop.poverlay.strava.StravaLoginDialog
 import com.spop.poverlay.ui.theme.PTONOverlayTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
 
 class MainActivity : ComponentActivity() {
     private lateinit var viewModel: ConfigurationViewModel
@@ -46,6 +45,16 @@ class MainActivity : ComponentActivity() {
         }
         viewModel.requestRestart.observe(this) {
             restartGrupetto()
+        }
+        viewModel.openStravaWebLogin.observe(this) {
+            val dialog = StravaLoginDialog(
+                context = this,
+                onLoginSuccess = { cookies ->
+                    viewModel.onStravaCookiesCaptured(cookies)
+                },
+                onDismissed = {}
+            )
+            dialog.show()
         }
         viewModel.infoPopup.observe(this) {
             Toast.makeText(
@@ -104,14 +113,5 @@ class MainActivity : ComponentActivity() {
         Uri.parse("package:${packageName}")
     ).apply {
         overlayPermissionRequest.launch(this)
-    }
-}
-
-
-@Preview(showBackground = true)
-@Composable
-fun DefaultPreview() {
-    PTONOverlayTheme {
-        Configuration()
     }
 }

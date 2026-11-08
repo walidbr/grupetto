@@ -8,12 +8,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.MutableLiveData
-import androidx.lifecycle.viewModelScope
 import com.spop.poverlay.overlay.OverlayService
+import com.spop.poverlay.profile.ProfileRepository
+import com.spop.poverlay.profile.UserProfile
 import com.spop.poverlay.releases.Release
 import com.spop.poverlay.releases.ReleaseChecker
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
+import com.spop.poverlay.sensor.heartrate.HeartRateDevice
+import com.spop.poverlay.sensor.heartrate.HeartRateManager
+import com.spop.poverlay.strava.StravaService
+import kotlinx.coroutines.flow.StateFlow
 import timber.log.Timber
 
 class ConfigurationViewModel(
@@ -21,13 +24,29 @@ class ConfigurationViewModel(
     private val configurationRepository: ConfigurationRepository,
     private val releaseChecker: ReleaseChecker
 ) : AndroidViewModel(application) {
+
+    private val app = application as GrupettoApplication
+    val profileRepository: ProfileRepository = app.profileRepository
+    val stravaService: StravaService = app.stravaService
+
+    val profiles: StateFlow<List<UserProfile>> = profileRepository.profiles
+    val activeProfile: StateFlow<UserProfile> = profileRepository.activeProfile
+
+    // Heart Rate Monitor states
+    val hrConnectedDevice: StateFlow<HeartRateDevice?> = HeartRateManager.connectedDevice
+    val hrConnectingDevice: StateFlow<HeartRateDevice?> = HeartRateManager.connectingDevice
+    val hrDiscoveredDevices: StateFlow<List<HeartRateDevice>> = HeartRateManager.discoveredDevices
+    val hrSavedDevices: StateFlow<List<HeartRateDevice>> = HeartRateManager.savedDevices
+    val hrStatus: StateFlow<String> = HeartRateManager.status
+    val hrBpm: StateFlow<Int?> = HeartRateManager.heartRate
+
     val finishActivity = MutableLiveData<Unit>()
     val requestOverlayPermission = MutableLiveData<Unit>()
     val requestRestart = MutableLiveData<Unit>()
     val showPermissionInfo = mutableStateOf(false)
     val infoPopup = MutableLiveData<String>()
+    val openStravaWebLogin = MutableLiveData<Unit>()
 
-    // Map of release names to if they're the currently installed one
     var latestRelease = mutableStateOf<Release?>(null)
 
     val showTimerWhenMinimized
@@ -35,6 +54,11 @@ class ConfigurationViewModel(
 
     init {
         updatePermissionState()
+        try {
+            HeartRateManager.start(application)
+        } catch (e: Exception) {
+            Timber.e(e, "Failed to start HeartRateManager")
+        }
     }
 
     private fun updatePermissionState() {
@@ -43,6 +67,64 @@ class ConfigurationViewModel(
         } else {
             showPermissionInfo.value = false
         }
+    }
+
+    fun startHeartRateDiscovery() {
+        HeartRateManager.startDiscovery()
+    }
+
+    fun stopHeartRateDiscovery() {
+        HeartRateManager.stopDiscovery()
+    }
+
+    fun connectHeartRateDevice(device: HeartRateDevice) {
+        HeartRateManager.connectTo(device)
+    }
+
+    fun disconnectHeartRateDevice() {
+        HeartRateManager.disconnectCurrent()
+    }
+
+    fun forgetHeartRateDevice(address: String) {
+        HeartRateManager.forgetDevice(address)
+    }
+
+    fun onSelectProfile(profileId: String) {
+        profileRepository.setActiveProfile(profileId)
+    }
+
+    fun onAddProfile(name: String) {
+        if (name.isNotBlank()) {
+            profileRepository.addProfile(name.trim())
+        }
+    }
+
+    fun onDeleteProfile(profileId: String) {
+        profileRepository.deleteProfile(profileId)
+    }
+
+    fun onConnectStravaClicked() {
+        openStravaWebLogin.value = Unit
+    }
+
+    fun onStravaCookiesCaptured(cookies: String) {
+        val current = activeProfile.value
+        val updated = current.copy(
+            stravaAthleteName = "${current.name} (Strava Web)",
+            stravaSessionCookies = cookies
+        )
+        profileRepository.updateProfile(updated)
+        infoPopup.postValue("Connected to Strava for ${current.name}!")
+    }
+
+    fun onDisconnectStravaClicked() {
+        val current = activeProfile.value
+        val updated = current.copy(
+            stravaAthleteName = null,
+            stravaSessionCookies = null
+        )
+        profileRepository.updateProfile(updated)
+        infoPopup.value = "Strava disconnected for ${current.name}"
     }
 
     fun onShowTimerWhenMinimizedClicked(isChecked: Boolean) {
@@ -73,25 +155,9 @@ class ConfigurationViewModel(
 
     fun onResume() {
         updatePermissionState()
-        viewModelScope.launch(Dispatchers.IO) {
-            releaseChecker.getLatestRelease()
-                .onSuccess { release ->
-                    latestRelease.value = release
-                }
-                .onFailure {
-                    Timber.e(it, "failed to fetch release info")
-                }
-        }
     }
 
-    fun onOverlayPermissionRequestCompleted(wasGranted: Boolean) {
+    fun onOverlayPermissionRequestCompleted(isPermissionGranted: Boolean) {
         updatePermissionState()
-        val prompt = if (wasGranted) {
-            "Permission granted, click 'Start Overlay' to get started"
-        } else {
-            "Without this permission the app cannot function"
-        }
-        infoPopup.postValue(prompt)
     }
-
 }
