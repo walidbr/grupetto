@@ -8,10 +8,15 @@ data class UserProfile(
     val name: String,
     val useMph: Boolean = true,
     val stravaAthleteName: String? = null,
-    val stravaSessionCookies: String? = null // Stored cookie header (e.g. _strava4_session=...; ...)
+    val stravaSessionCookies: String? = null,
+    val stravaClientId: String? = null,
+    val stravaClientSecret: String? = null,
+    val stravaAccessToken: String? = null,
+    val stravaRefreshToken: String? = null,
+    val stravaExpiresAtEpochSec: Long = 0L
 ) {
     val isStravaConnected: Boolean
-        get() = !stravaSessionCookies.isNullOrEmpty()
+        get() = !stravaAccessToken.isNullOrEmpty() || !stravaSessionCookies.isNullOrEmpty()
 
     fun toJson(): JSONObject {
         return JSONObject().apply {
@@ -20,19 +25,31 @@ data class UserProfile(
             put("useMph", useMph)
             put("stravaAthleteName", stravaAthleteName ?: "")
             put("stravaSessionCookies", stravaSessionCookies ?: "")
+            put("stravaClientId", stravaClientId ?: "")
+            put("stravaClientSecret", stravaClientSecret ?: "")
+            put("stravaAccessToken", stravaAccessToken ?: "")
+            put("stravaRefreshToken", stravaRefreshToken ?: "")
+            put("stravaExpiresAtEpochSec", stravaExpiresAtEpochSec)
         }
     }
 
     companion object {
         fun fromJson(json: JSONObject): UserProfile {
-            val athlete = json.optString("stravaAthleteName", "")
-            val cookies = json.optString("stravaSessionCookies", "")
+            fun optNonEmpty(key: String): String? {
+                val s = json.optString(key, "")
+                return if (s.isEmpty()) null else s
+            }
             return UserProfile(
                 id = json.optString("id", UUID.randomUUID().toString()),
                 name = json.optString("name", "Default Rider"),
                 useMph = json.optBoolean("useMph", true),
-                stravaAthleteName = if (athlete.isEmpty()) null else athlete,
-                stravaSessionCookies = if (cookies.isEmpty()) null else cookies
+                stravaAthleteName = optNonEmpty("stravaAthleteName"),
+                stravaSessionCookies = optNonEmpty("stravaSessionCookies"),
+                stravaClientId = optNonEmpty("stravaClientId"),
+                stravaClientSecret = optNonEmpty("stravaClientSecret"),
+                stravaAccessToken = optNonEmpty("stravaAccessToken"),
+                stravaRefreshToken = optNonEmpty("stravaRefreshToken"),
+                stravaExpiresAtEpochSec = json.optLong("stravaExpiresAtEpochSec", 0L)
             )
         }
     }

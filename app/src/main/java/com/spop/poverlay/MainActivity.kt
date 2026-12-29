@@ -1,5 +1,7 @@
 package com.spop.poverlay
 
+import android.app.ActivityManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -20,7 +22,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.text.HtmlCompat
 import androidx.lifecycle.lifecycleScope
 import com.spop.poverlay.releases.ReleaseChecker
-import com.spop.poverlay.strava.StravaLoginDialog
+import com.spop.poverlay.strava.StravaGeckoLoginActivity
 import com.spop.poverlay.ui.theme.PTONOverlayTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,6 +34,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        freePelotonBackgroundMemory()
         viewModel =
             ConfigurationViewModel(
                 application, ConfigurationRepository(applicationContext, this),
@@ -47,14 +50,9 @@ class MainActivity : ComponentActivity() {
             restartGrupetto()
         }
         viewModel.openStravaWebLogin.observe(this) {
-            val dialog = StravaLoginDialog(
-                context = this,
-                onLoginSuccess = { cookies ->
-                    viewModel.onStravaCookiesCaptured(cookies)
-                },
-                onDismissed = {}
+            stravaGeckoLoginRequest.launch(
+                Intent(this, StravaGeckoLoginActivity::class.java)
             )
-            dialog.show()
         }
         viewModel.infoPopup.observe(this) {
             Toast.makeText(
@@ -80,6 +78,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun freePelotonBackgroundMemory() {
+        try {
+            val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return
+            am.killBackgroundProcesses("com.peloton.activity")
+            am.killBackgroundProcesses("com.peloton.launcher")
+        } catch (_: Exception) {
+        }
+    }
+
     private fun restartGrupetto() {
         Toast.makeText(
             this@MainActivity,
@@ -98,6 +105,16 @@ class MainActivity : ComponentActivity() {
             Runtime.getRuntime().exit(0)
         }
     }
+
+    private val stravaGeckoLoginRequest =
+        registerForActivityResult(StartActivityForResult()) { result ->
+            if (result.resultCode == RESULT_OK) {
+                val cookies = result.data?.getStringExtra(StravaGeckoLoginActivity.EXTRA_COOKIES)
+                if (!cookies.isNullOrEmpty()) {
+                    viewModel.onStravaCookiesCaptured(cookies)
+                }
+            }
+        }
 
     private val overlayPermissionRequest =
         registerForActivityResult(StartActivityForResult()) {

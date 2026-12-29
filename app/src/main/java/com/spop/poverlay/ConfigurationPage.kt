@@ -26,6 +26,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.spop.poverlay.profile.UserProfile
 import com.spop.poverlay.releases.Release
+import com.spop.poverlay.remote.DiscoveredMaster
+import com.spop.poverlay.remote.GrupettoBroadcastProtocol
+import com.spop.poverlay.remote.RemoteConnectionState
 import com.spop.poverlay.sensor.heartrate.HeartRateDevice
 import com.spop.poverlay.ui.theme.ErrorColor
 import com.spop.poverlay.ui.theme.LatoFontFamily
@@ -58,6 +61,19 @@ fun ConfigurationPage(
             val hrBpm by viewModel.hrBpm.collectAsStateWithLifecycle()
             val hrStatus by viewModel.hrStatus.collectAsStateWithLifecycle()
 
+            val isRemoteClientMode by viewModel.isRemoteClientMode.collectAsStateWithLifecycle()
+            val serverOnlyNoOverlay by viewModel.serverOnlyNoOverlay.collectAsStateWithLifecycle()
+            val remoteHostIp by viewModel.remoteHostIp.collectAsStateWithLifecycle()
+            val broadcastDataEnabled by viewModel.broadcastDataEnabled.collectAsStateWithLifecycle()
+            val isServiceRunning by viewModel.isServiceRunning.collectAsStateWithLifecycle()
+            val serverIpAddress by viewModel.serverIpAddress.collectAsStateWithLifecycle()
+            val serverConnectedClients by viewModel.serverConnectedClients.collectAsStateWithLifecycle()
+            val bleBroadcastStatus by viewModel.bleBroadcastStatus.collectAsStateWithLifecycle()
+            val bleConnectedClients by viewModel.bleConnectedClients.collectAsStateWithLifecycle()
+            val discoveredMasters by viewModel.discoveredMasters.collectAsStateWithLifecycle()
+            val isScanningMasters by viewModel.isScanningMasters.collectAsStateWithLifecycle()
+            val remoteConnectionState by viewModel.remoteConnectionState.collectAsStateWithLifecycle()
+
             StartServicePage(
                 timerShownWhenMinimized = timerShownWhenMinimized,
                 profiles = profiles,
@@ -68,6 +84,24 @@ fun ConfigurationPage(
                 hrSaved = hrSaved,
                 hrBpm = hrBpm,
                 hrStatus = hrStatus,
+                isRemoteClientMode = isRemoteClientMode,
+                serverOnlyNoOverlay = serverOnlyNoOverlay,
+                remoteHostIp = remoteHostIp,
+                broadcastDataEnabled = broadcastDataEnabled,
+                isServiceRunning = isServiceRunning,
+                serverIpAddress = serverIpAddress ?: viewModel.deviceLocalIp,
+                serverConnectedClients = serverConnectedClients,
+                bleBroadcastStatus = bleBroadcastStatus,
+                bleConnectedClients = bleConnectedClients,
+                discoveredMasters = discoveredMasters,
+                isScanningMasters = isScanningMasters,
+                remoteConnectionState = remoteConnectionState,
+                onRemoteClientModeChanged = viewModel::onRemoteClientModeChanged,
+                onServerOnlyChanged = viewModel::onServerOnlyChanged,
+                onRemoteHostIpChanged = viewModel::onRemoteHostIpChanged,
+                onBroadcastDataChanged = viewModel::onBroadcastDataChanged,
+                onStartMasterScan = viewModel::onStartMasterScan,
+                onStopMasterScan = viewModel::onStopMasterScan,
                 onStartHrScan = viewModel::startHeartRateDiscovery,
                 onStopHrScan = viewModel::stopHeartRateDiscovery,
                 onConnectHr = viewModel::connectHeartRateDevice,
@@ -80,6 +114,7 @@ fun ConfigurationPage(
                 onDisconnectStrava = viewModel::onDisconnectStravaClicked,
                 onTimerShownWhenMinimizedToggled = viewModel::onShowTimerWhenMinimizedClicked,
                 onClickedStartOverlay = viewModel::onStartServiceClicked,
+                onClickedStopService = viewModel::onStopServiceClicked,
                 onClickedRestartApp = viewModel::onRestartClicked,
                 onClickedRelease = viewModel::onClickedRelease,
                 latestRelease = latestRelease
@@ -100,6 +135,24 @@ private fun StartServicePage(
     hrSaved: List<HeartRateDevice>,
     hrBpm: Int?,
     hrStatus: String,
+    isRemoteClientMode: Boolean,
+    serverOnlyNoOverlay: Boolean,
+    remoteHostIp: String,
+    broadcastDataEnabled: Boolean,
+    isServiceRunning: Boolean,
+    serverIpAddress: String?,
+    serverConnectedClients: Int,
+    bleBroadcastStatus: String,
+    bleConnectedClients: Int,
+    discoveredMasters: List<DiscoveredMaster>,
+    isScanningMasters: Boolean,
+    remoteConnectionState: RemoteConnectionState,
+    onRemoteClientModeChanged: (Boolean) -> Unit,
+    onServerOnlyChanged: (Boolean) -> Unit,
+    onRemoteHostIpChanged: (String) -> Unit,
+    onBroadcastDataChanged: (Boolean) -> Unit,
+    onStartMasterScan: () -> Unit,
+    onStopMasterScan: () -> Unit,
     onStartHrScan: () -> Unit,
     onStopHrScan: () -> Unit,
     onConnectHr: (HeartRateDevice) -> Unit,
@@ -112,6 +165,7 @@ private fun StartServicePage(
     onDisconnectStrava: () -> Unit,
     onTimerShownWhenMinimizedToggled: (Boolean) -> Unit,
     onClickedStartOverlay: () -> Unit,
+    onClickedStopService: () -> Unit,
     onClickedRestartApp: () -> Unit,
     onClickedRelease: (Release) -> Unit,
     latestRelease: Release?
@@ -176,7 +230,37 @@ private fun StartServicePage(
             onDisconnectStrava = onDisconnectStrava
         )
 
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Master Broadcast / Remote Client section
+        ModeAndRemoteSectionCard(
+            isRemoteClientMode = isRemoteClientMode,
+            serverOnlyNoOverlay = serverOnlyNoOverlay,
+            remoteHostIp = remoteHostIp,
+            broadcastDataEnabled = broadcastDataEnabled,
+            isServiceRunning = isServiceRunning,
+            serverIpAddress = serverIpAddress,
+            serverConnectedClients = serverConnectedClients,
+            bleBroadcastStatus = bleBroadcastStatus,
+            bleConnectedClients = bleConnectedClients,
+            discoveredMasters = discoveredMasters,
+            isScanningMasters = isScanningMasters,
+            remoteConnectionState = remoteConnectionState,
+            onRemoteClientModeChanged = onRemoteClientModeChanged,
+            onServerOnlyChanged = onServerOnlyChanged,
+            onRemoteHostIpChanged = onRemoteHostIpChanged,
+            onBroadcastDataChanged = onBroadcastDataChanged,
+            onStartMasterScan = onStartMasterScan,
+            onStopMasterScan = onStopMasterScan
+        )
+
         Spacer(modifier = Modifier.height(20.dp))
+
+        val startLabel = when {
+            isRemoteClientMode -> "Start Remote Overlay (${activeProfile.name})"
+            serverOnlyNoOverlay -> "Start Server Only (No Overlay)"
+            else -> "Start Master + Overlay (${activeProfile.name})"
+        }
 
         Button(
             onClick = onClickedStartOverlay,
@@ -186,10 +270,28 @@ private fun StartServicePage(
                 .height(54.dp)
         ) {
             Text(
-                text = "Start Overlay (${activeProfile.name})",
-                fontSize = 20.sp,
+                text = startLabel,
+                fontSize = 19.sp,
                 fontWeight = FontWeight.Bold
             )
+        }
+
+        if (isServiceRunning) {
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedButton(
+                onClick = onClickedStopService,
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = ErrorColor),
+                modifier = Modifier
+                    .fillMaxWidth(0.6f)
+                    .height(46.dp)
+            ) {
+                Text(
+                    text = "Stop Active Service",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -507,15 +609,262 @@ private fun StravaWebSectionCard(
                 }
             } else {
                 Text(
-                    text = "Log into your Strava account directly through the web browser. Completed rides and sensor stats will automatically upload.",
+                    text = "Log into your Strava account directly in the built-in Firefox browser. Completed rides will upload automatically.",
                     color = Color.LightGray
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Button(
                     onClick = onConnectStrava,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFC5200)) // Strava orange
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFC5200))
                 ) {
-                    Text("Log in to Strava (Web)", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Log in to Strava", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ModeAndRemoteSectionCard(
+    isRemoteClientMode: Boolean,
+    serverOnlyNoOverlay: Boolean,
+    remoteHostIp: String,
+    broadcastDataEnabled: Boolean,
+    isServiceRunning: Boolean,
+    serverIpAddress: String?,
+    serverConnectedClients: Int,
+    bleBroadcastStatus: String,
+    bleConnectedClients: Int,
+    discoveredMasters: List<DiscoveredMaster>,
+    isScanningMasters: Boolean,
+    remoteConnectionState: RemoteConnectionState,
+    onRemoteClientModeChanged: (Boolean) -> Unit,
+    onServerOnlyChanged: (Boolean) -> Unit,
+    onRemoteHostIpChanged: (String) -> Unit,
+    onBroadcastDataChanged: (Boolean) -> Unit,
+    onStartMasterScan: () -> Unit,
+    onStopMasterScan: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(0.85f),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF1F232A))
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = "Device Mode (Master / Remote Client)",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                val masterSelected = !isRemoteClientMode
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .background(
+                            color = if (masterSelected) MaterialTheme.colorScheme.primaryContainer else Color.DarkGray,
+                            shape = RoundedCornerShape(8.dp)
+                        )
+                        .border(
+                            width = if (masterSelected) 2.dp else 1.dp,
+                            color = if (masterSelected) MaterialTheme.colorScheme.primary else Color.Gray,
+                            shape = RoundedCornerShape(8.dp)
+                        )
+                        .clickable { onRemoteClientModeChanged(false) }
+                        .padding(12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Master (Peloton Bike)",
+                        color = Color.White,
+                        fontWeight = if (masterSelected) FontWeight.Bold else FontWeight.Normal
+                    )
+                }
+
+                val clientSelected = isRemoteClientMode
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .background(
+                            color = if (clientSelected) MaterialTheme.colorScheme.primaryContainer else Color.DarkGray,
+                            shape = RoundedCornerShape(8.dp)
+                        )
+                        .border(
+                            width = if (clientSelected) 2.dp else 1.dp,
+                            color = if (clientSelected) MaterialTheme.colorScheme.primary else Color.Gray,
+                            shape = RoundedCornerShape(8.dp)
+                        )
+                        .clickable { onRemoteClientModeChanged(true) }
+                        .padding(12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Remote Client (Phone/Tablet)",
+                        color = Color.White,
+                        fontWeight = if (clientSelected) FontWeight.Bold else FontWeight.Normal
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            if (!isRemoteClientMode) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onBroadcastDataChanged(!broadcastDataEnabled) }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Broadcast bike data to another app",
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp
+                        )
+                        Text(
+                            text = "BLE Smart Trainer (FTMS + Power/Cadence) & Wi-Fi (port ${GrupettoBroadcastProtocol.TCP_PORT})",
+                            color = Color.Gray,
+                            fontSize = 12.sp
+                        )
+                    }
+                    Checkbox(
+                        checked = broadcastDataEnabled,
+                        onCheckedChange = onBroadcastDataChanged
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Server Only (No Overlay)",
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp
+                        )
+                        Text(
+                            text = "Skip drawing the overlay on the Peloton tablet to save CPU & memory.",
+                            color = Color.Gray,
+                            fontSize = 12.sp
+                        )
+                    }
+                    Switch(
+                        checked = serverOnlyNoOverlay,
+                        onCheckedChange = onServerOnlyChanged
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+                val ipDisplay = serverIpAddress ?: "Unknown IP"
+                if (!broadcastDataEnabled) {
+                    Text(
+                        text = "Broadcast disabled (tick above to share bike data)",
+                        color = Color.Gray,
+                        fontSize = 13.sp
+                    )
+                } else if (isServiceRunning) {
+                    Text(
+                        text = "BLE: $bleBroadcastStatus ($bleConnectedClients connected)",
+                        color = Color(0xFF4CAF50),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+                    Text(
+                        text = "Wi-Fi: $ipDisplay:${GrupettoBroadcastProtocol.TCP_PORT} • $serverConnectedClients client(s)",
+                        color = Color(0xFF4CAF50),
+                        fontSize = 13.sp
+                    )
+                } else {
+                    Text(
+                        text = "Ready to broadcast BLE (FTMS + Power) & Wi-Fi ($ipDisplay:${GrupettoBroadcastProtocol.TCP_PORT})",
+                        color = Color.LightGray,
+                        fontSize = 13.sp
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isScanningMasters) "Scanning Wi-Fi for Peloton..." else "Wi-Fi Discovery",
+                        color = Color.LightGray,
+                        fontSize = 14.sp
+                    )
+                    OutlinedButton(
+                        onClick = { if (isScanningMasters) onStopMasterScan() else onStartMasterScan() }
+                    ) {
+                        Text(if (isScanningMasters) "Stop Scan" else "Scan")
+                    }
+                }
+
+                if (discoveredMasters.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    discoveredMasters.forEach { master ->
+                        val isSelected = master.host == remoteHostIp
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp)
+                                .background(
+                                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color(0xFF2B303A),
+                                    shape = RoundedCornerShape(8.dp)
+                                )
+                                .clickable { onRemoteHostIpChanged(master.host) }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(master.name, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text("${master.host}:${master.port}", color = Color.LightGray, fontSize = 12.sp)
+                            }
+                            Text(
+                                text = if (isSelected) "Selected ✓" else "Select",
+                                color = if (isSelected) Color(0xFF4CAF50) else Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = remoteHostIp,
+                    onValueChange = onRemoteHostIpChanged,
+                    label = { Text("Master IP Address (e.g. 192.168.68.59)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                if (isServiceRunning) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    val statusColor = when (remoteConnectionState) {
+                        RemoteConnectionState.Connected -> Color(0xFF4CAF50)
+                        RemoteConnectionState.Connecting -> Color(0xFFFFC107)
+                        else -> ErrorColor
+                    }
+                    Text(
+                        text = "Client Status: ${remoteConnectionState.name}",
+                        color = statusColor,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
                 }
             }
         }

@@ -9,10 +9,17 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.MutableLiveData
 import com.spop.poverlay.overlay.OverlayService
+import com.spop.poverlay.ble.BleTrainerBroadcaster
 import com.spop.poverlay.profile.ProfileRepository
 import com.spop.poverlay.profile.UserProfile
 import com.spop.poverlay.releases.Release
 import com.spop.poverlay.releases.ReleaseChecker
+import com.spop.poverlay.remote.DiscoveredMaster
+import com.spop.poverlay.remote.GrupettoRemoteDiscovery
+import com.spop.poverlay.remote.GrupettoServer
+import com.spop.poverlay.remote.NetworkUtils
+import com.spop.poverlay.remote.RemoteConnectionState
+import com.spop.poverlay.remote.RemoteSensorInterface
 import com.spop.poverlay.sensor.heartrate.HeartRateDevice
 import com.spop.poverlay.sensor.heartrate.HeartRateManager
 import com.spop.poverlay.strava.StravaService
@@ -52,6 +59,23 @@ class ConfigurationViewModel(
     val showTimerWhenMinimized
         get() = configurationRepository.showTimerWhenMinimized
 
+    // Master / Remote Client states
+    val isRemoteClientMode: StateFlow<Boolean> = configurationRepository.isRemoteClientMode
+    val serverOnlyNoOverlay: StateFlow<Boolean> = configurationRepository.serverOnlyNoOverlay
+    val remoteHostIp: StateFlow<String> = configurationRepository.remoteHostIp
+    val broadcastDataEnabled: StateFlow<Boolean> = configurationRepository.broadcastDataEnabled
+
+    val isServiceRunning: StateFlow<Boolean> = OverlayService.isServiceRunning
+    val serverIpAddress: StateFlow<String?> = GrupettoServer.localIpAddress
+    val serverConnectedClients: StateFlow<Int> = GrupettoServer.connectedClientsCount
+    val bleBroadcastStatus: StateFlow<String> = BleTrainerBroadcaster.status
+    val bleConnectedClients: StateFlow<Int> = BleTrainerBroadcaster.connectedDevicesCount
+    val deviceLocalIp: String? = NetworkUtils.getLocalWifiIpAddress(application)
+
+    val discoveredMasters: StateFlow<List<DiscoveredMaster>> = GrupettoRemoteDiscovery.discoveredMasters
+    val isScanningMasters: StateFlow<Boolean> = GrupettoRemoteDiscovery.isScanning
+    val remoteConnectionState: StateFlow<RemoteConnectionState> = RemoteSensorInterface.connectionState
+
     init {
         updatePermissionState()
         try {
@@ -59,6 +83,14 @@ class ConfigurationViewModel(
         } catch (e: Exception) {
             Timber.e(e, "Failed to start HeartRateManager")
         }
+        if (configurationRepository.isRemoteClientMode.value) {
+            GrupettoRemoteDiscovery.startScanning()
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        GrupettoRemoteDiscovery.stopScanning()
     }
 
     private fun updatePermissionState() {
@@ -121,7 +153,10 @@ class ConfigurationViewModel(
         val current = activeProfile.value
         val updated = current.copy(
             stravaAthleteName = null,
-            stravaSessionCookies = null
+            stravaSessionCookies = null,
+            stravaAccessToken = null,
+            stravaRefreshToken = null,
+            stravaExpiresAtEpochSec = 0L
         )
         profileRepository.updateProfile(updated)
         infoPopup.value = "Strava disconnected for ${current.name}"
@@ -131,13 +166,55 @@ class ConfigurationViewModel(
         configurationRepository.setShowTimerWhenMinimized(isChecked)
     }
 
+    fun onRemoteClientModeChanged(isRemote: Boolean) {
+        configurationRepository.setIsRemoteClientMode(isRemote)
+        if (isRemote) {
+            GrupettoRemoteDiscovery.startScanning()
+        } else {
+            GrupettoRemoteDiscovery.stopScanning()
+        }
+    }
+
+    fun onServerOnlyChanged(serverOnly: Boolean) {
+        configurationRepository.setServerOnlyNoOverlay(serverOnly)
+    }
+
+    fun onRemoteHostIpChanged(ip: String) {
+        configurationRepository.setRemoteHostIp(ip)
+    }
+
+    fun onBroadcastDataChanged(enabled: Boolean) {
+        configurationRepository.setBroadcastDataEnabled(enabled)
+    }
+
+    fun onStartMasterScan() {
+        GrupettoRemoteDiscovery.startScanning()
+    }
+
+    fun onStopMasterScan() {
+        GrupettoRemoteDiscovery.stopScanning()
+    }
+
     fun onStartServiceClicked() {
+        if (isRemoteClientMode.value && remoteHostIp.value.isBlank()) {
+            infoPopup.value = "Select a discovered Peloton bike or enter its IP address first."
+            return
+        }
         Timber.i("Starting service")
         ContextCompat.startForegroundService(
             getApplication(),
             Intent(getApplication(), OverlayService::class.java)
         )
-        finishActivity.value = Unit
+        // Stay on screen in Server-Only mode so user can see IP & connected clients
+        if (isRemoteClientMode.value || !serverOnlyNoOverlay.value) {
+            finishActivity.value = Unit
+        }
+    }
+
+    fun onStopServiceClicked() {
+        getApplication<Application>().stopService(
+            Intent(getApplication(), OverlayService::class.java)
+        )
     }
 
     fun onGrantPermissionClicked() {

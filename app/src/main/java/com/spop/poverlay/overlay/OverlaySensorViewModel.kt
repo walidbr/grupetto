@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.spop.poverlay.GrupettoApplication
 import com.spop.poverlay.MainActivity
 import com.spop.poverlay.profile.ProfileRepository
+import com.spop.poverlay.remote.RemoteSensorInterface
 import com.spop.poverlay.sensor.DeadSensorDetector
 import com.spop.poverlay.sensor.heartrate.HeartRateManager
 import com.spop.poverlay.sensor.interfaces.SensorInterface
@@ -89,9 +90,14 @@ class OverlaySensorViewModel(
 
     val speedLabel = useMph.map { if (it) "mph" else "kph" }
 
-    // Heart Rate from HeartRateManager
-    val heartRateValue = HeartRateManager.heartRate
-        .map { hr -> if (hr != null && hr > 0) hr.toString() else "-" }
+    // Heart Rate from local HeartRateManager, falling back to Master's broadcast HR in Client mode
+    val heartRateValue = combine(
+        HeartRateManager.heartRate,
+        RemoteSensorInterface.remoteHeartRate
+    ) { localHr, remoteHr ->
+        val hr = localHr ?: remoteHr
+        if (hr != null && hr > 0) hr.toString() else "-"
+    }
 
     // Calories accumulator based on power (Watts * seconds = Joules)
     private var caloriesJoulesAcc = 0.0

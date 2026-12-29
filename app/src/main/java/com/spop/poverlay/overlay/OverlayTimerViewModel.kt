@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import com.spop.poverlay.ConfigurationRepository
 import com.spop.poverlay.GrupettoApplication
 import com.spop.poverlay.profile.ProfileRepository
+import com.spop.poverlay.remote.RemoteSensorInterface
 import com.spop.poverlay.sensor.heartrate.HeartRateManager
 import com.spop.poverlay.sensor.interfaces.SensorInterface
 import com.spop.poverlay.session.WorkoutSession
@@ -85,7 +86,13 @@ class OverlayTimerViewModel(
             launch { sensorInterface.power.collect { latestPower = it } }
             launch { sensorInterface.cadence.collect { latestCadence = it } }
             launch { sensorInterface.speed.collect { latestSpeedMph = it } }
-            launch { HeartRateManager.heartRate.collect { latestHeartRate = it } }
+            launch {
+                combine(
+                    HeartRateManager.heartRate,
+                    RemoteSensorInterface.remoteHeartRate
+                ) { localHr, remoteHr -> localHr ?: remoteHr }
+                    .collect { latestHeartRate = it }
+            }
 
             tickerFlow(period = 1.seconds).collect {
                 if (_timerState.value == TimerState.Running) {
@@ -164,9 +171,8 @@ class OverlayTimerViewModel(
 
     private fun uploadToStravaIfConfigured(session: WorkoutSession) {
         val profile = profileRepository.activeProfile.value
-        val cookies = profile.stravaSessionCookies
 
-        if (cookies.isNullOrEmpty()) {
+        if (!profile.isStravaConnected) {
             showToast("Session finished! (${DateUtils.formatElapsedTime(mutableElapsedTimeSeconds.value)}). Log in to Strava in Grupetto settings to sync.")
             return
         }
